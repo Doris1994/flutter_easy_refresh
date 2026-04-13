@@ -318,16 +318,45 @@ class _ERScrollPhysics extends BouncingScrollPhysics {
         // Footer does not disappear,
         // and the list does not shift.
         bounds = value - position.pixels;
+
+        if (position.isNestedInner && position.extentBefore > 0) {
+          ///内部滚动没消耗完，则不算越界
+          bounds = 0;
+          // if (kDebugMode) {
+          //   print(
+          //       'isNestedInner footerNotifier._offset: ${footerNotifier._offset}');
+          // }
+        }
       }
     } else {
       // Maximum overscroll offset
       if (footerNotifier.actualMaxOverOffset != double.infinity &&
           position.maxScrollExtent <
               value - footerNotifier.actualMaxOverOffset) {
-        _updateIndicatorOffset(
-            position,
-            position.maxScrollExtent + footerNotifier.actualMaxOverOffset,
-            value);
+        ///进入这个if的时候，value是一定大于maxAllowed的
+        final double maxAllowed =
+            position.maxScrollExtent + footerNotifier.actualMaxOverOffset;
+        _updateIndicatorOffset(position, maxAllowed, value);
+
+        ///正在往回弹，试图靠近边界
+        if (value < position.pixels) {
+          if (kDebugMode) {
+            print(
+                '往回弹的过程不处理溢出 actualMaxOverOffset: ${footerNotifier.actualMaxOverOffset} maxAllowed: $maxAllowed');
+          }
+          return 0;
+        } else {
+          ///当前位置大于最大位置
+          ///在 Flutter 的逻辑中，applyBoundaryConditions 返回的“溢出值”绝对值不能大于“总位移”的绝对值。
+          ///即返回值的绝对值必须 ≤ |value - position.pixels|
+          if (maxAllowed < position.pixels) {
+            if (kDebugMode) {
+              print(
+                  '当前位置异常大于最大位置 value: $value position.pixels: ${position.pixels} maxAllowed: $maxAllowed over: ${value - maxAllowed}');
+            }
+            return value - position.pixels;
+          }
+        }
         return (value - footerNotifier.actualMaxOverOffset) -
             position.maxScrollExtent;
       }
